@@ -756,7 +756,20 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.deletePill}
-                    onPress={() => removeMeal(m.id)}
+                    onPress={() =>
+                      Alert.alert(
+                        'Delete meal?',
+                        `Remove "${m.name}" (${m.calories} kcal) from today's log?`,
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: () => removeMeal(m.id),
+                          },
+                        ]
+                      )
+                    }
                   >
                     <Ionicons
                       name="trash-outline"

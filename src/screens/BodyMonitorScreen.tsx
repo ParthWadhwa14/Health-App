@@ -13,8 +13,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useHealth } from '../context/HealthContext';
 import {
   getDailyCalorieTotalsForDates,
+  getMealLogsByDate,
   getStepsForDates,
 } from '../db/database';
+import { MealLog } from '../types';
 import { calculateBMI, getTodayDateString } from '../utils/nutritionMath';
 import { cardShadow, colors, radius, spacing } from '../theme';
 
@@ -51,6 +53,7 @@ export const BodyMonitorScreen: React.FC<{ navigation: any }> = ({
     Record<string, { calories: number; protein: number; carbs: number; fat: number }>
   >({});
   const [monthSteps, setMonthSteps] = useState<Record<string, number>>({});
+  const [selectedDayMeals, setSelectedDayMeals] = useState<MealLog[]>([]);
 
   useEffect(() => {
     if (!profile) return;
@@ -75,6 +78,10 @@ export const BodyMonitorScreen: React.FC<{ navigation: any }> = ({
   useEffect(() => {
     loadMonthData();
   }, [loadMonthData, bodyLogs]);
+
+  useEffect(() => {
+    getMealLogsByDate(selectedDate).then(setSelectedDayMeals);
+  }, [selectedDate, monthMeals]);
 
   const weightByDate = useMemo(() => {
     const map: Record<string, number> = {};
@@ -358,6 +365,34 @@ export const BodyMonitorScreen: React.FC<{ navigation: any }> = ({
                 <Text style={styles.snapLbl}>weight</Text>
               </View>
             </View>
+
+            {/* Exact foods eaten on the selected calendar day */}
+            <View style={{ marginTop: 6, gap: 6 }}>
+              <Text style={styles.dayMealsHeading}>
+                Foods eaten on {selectedDate === today ? 'Today' : selectedDate} (
+                {selectedDayMeals.length})
+              </Text>
+              {selectedDayMeals.length === 0 ? (
+                <Text style={styles.emptyMealsDay}>
+                  No foods logged on this day.
+                </Text>
+              ) : (
+                selectedDayMeals.map((m) => (
+                  <View key={m.id} style={styles.dayMealItem}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.dayMealName}>
+                        {m.name}{' '}
+                        <Text style={styles.dayMealType}>({m.meal_type})</Text>
+                      </Text>
+                      <Text style={styles.dayMealMeta}>
+                        {m.quantity} • P {m.protein}g • C {m.carbs}g • F {m.fat}g
+                      </Text>
+                    </View>
+                    <Text style={styles.dayMealCal}>{m.calories} kcal</Text>
+                  </View>
+                ))
+              )}
+            </View>
           </View>
         </View>
 
@@ -546,6 +581,27 @@ const styles = StyleSheet.create({
   },
   snapVal: { color: colors.text, fontSize: 14, fontWeight: '800' },
   snapLbl: { color: colors.textMuted, fontSize: 10, marginTop: 2 },
+  dayMealsHeading: {
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  emptyMealsDay: { color: colors.textMuted, fontSize: 12 },
+  dayMealItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  dayMealName: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  dayMealType: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
+  dayMealMeta: { color: colors.textSecondary, fontSize: 11, marginTop: 1 },
+  dayMealCal: { color: colors.coral, fontSize: 12, fontWeight: '800' },
   emptyText: { color: colors.textMuted, fontSize: 13 },
   historyRow: {
     flexDirection: 'row',
