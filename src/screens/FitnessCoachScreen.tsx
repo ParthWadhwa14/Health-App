@@ -102,10 +102,10 @@ export const FitnessCoachScreen: React.FC<{ navigation: any }> = ({
         keyboardVerticalOffset={10}
       >
         <View style={styles.header}>
-          <View>
+          <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={styles.headerTitle}>Fitness Coach</Text>
-            <Text style={styles.headerSub}>
-              Pure-veg advisor • Sees your meals, vitamins, weekly steps & weight
+            <Text style={styles.headerSub} numberOfLines={2}>
+              Pure-veg advisor • Meals, vitamins, weekly steps & weight
             </Text>
           </View>
           <View style={styles.headerActions}>

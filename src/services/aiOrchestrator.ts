@@ -584,6 +584,7 @@ ${mealSummary}
 ${webContext ? `\nLIVE WEB SEARCH CONTEXT:\n${webContext}` : ''}
 
 Give concise, practical, encouraging advice tailored directly to these exact numbers.
+Format in clean plain text using simple bullet points (•) and line breaks — do NOT use raw markdown syntax like ### or **bold**.
 If the user asks for a vitamin, mineral, or micronutrient report, provide a clear structured breakdown of EVERY key nutrient (Vitamin B12, Vitamin D, Vitamin C, Vitamin A, Iron, Calcium, Fiber), highlight what is sufficient vs. low, and suggest exact pure-vegetarian Indian / Punjabi / hostel-mess foods to close each gap.`;
 
   const historySlice = recentHistory.slice(-8).map((m) => ({
