@@ -20,6 +20,7 @@ import {
   getCoachMessages,
 } from '../db/database';
 import { askFitnessCoach } from '../services/aiOrchestrator';
+import { RichMessage } from '../components/RichMessage';
 import { CoachMessage } from '../types';
 import { cardShadow, colors, radius, spacing } from '../theme';
 
@@ -170,14 +171,7 @@ export const FitnessCoachScreen: React.FC<{ navigation: any }> = ({
                   isUser ? styles.userBubble : [styles.botBubble, cardShadow],
                 ]}
               >
-                <Text
-                  style={[
-                    styles.bubbleText,
-                    isUser && { color: '#FFFFFF', fontWeight: '600' },
-                  ]}
-                >
-                  {item.content}
-                </Text>
+                <RichMessage content={item.content} isUser={isUser} />
                 {!isUser && item.provider && (
                   <Text style={styles.providerTag}>via {item.provider}</Text>
                 )}

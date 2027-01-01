@@ -7,6 +7,11 @@ import {
   ParsedFoodDraft,
 } from '../types';
 import { loadAIConfig, recordProviderDiagnostic } from './aiConfig';
+import {
+  buildFitnessCoachMasterPrompt,
+  FOOD_TEXT_MASTER_PROMPT,
+  FOOD_VISION_MASTER_PROMPT,
+} from './masterPrompts';
 import { parseFoodTextLocally } from '../utils/localFoodParser';
 
 export const PROVIDER_META: Record<
@@ -145,19 +150,6 @@ export async function searchSerper(
     return '';
   }
 }
-
-const FOOD_JSON_SYSTEM_PROMPT = `You are an expert Indian vegetarian nutritionist (specializing in North Indian, Punjabi, and hostel mess meals).
-The user is a PURE VEGETARIAN (never suggest or guess eggs, chicken, meat, or fish).
-Return ONLY valid JSON with NO markdown code fences and NO prose.
-Schema:
-{"items":[{"name":"string","quantity":"string","servings":number,"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"vitamin_a":number,"vitamin_c":number,"vitamin_d":number,"vitamin_b12":number,"iron":number,"calcium":number}]}
-Rules:
-- Split multi-item meals into separate items (e.g. "3 roti, 100g rice, chole" -> 3 items).
-- "servings" should reflect the count/multiplier (e.g. 3 for "3 medium rotis", 1 for "100g rice").
-- Calories, protein(g), carbs(g), fat(g), fiber(g) are TOTAL for that item's quantity.
-- vitamin_a, vitamin_c, vitamin_d, vitamin_b12, iron, calcium are estimated % of Daily Value (%DV, integers 0-200).
-- Use realistic home/mess Indian portions unless oil/ghee/restaurant is mentioned.
-- Never return an empty items array if food is described or visible.`;
 
 function parseAndValidateFoodJson(raw: string): ParsedFoodDraft[] {
   const cleaned = raw
@@ -402,7 +394,7 @@ export async function analyzeFoodText(
           rawText = await callGemini({
             apiKey,
             model: candidate.model,
-            systemPrompt: FOOD_JSON_SYSTEM_PROMPT,
+            systemPrompt: FOOD_TEXT_MASTER_PROMPT,
             parts: [{ text: userPrompt }],
             timeoutMs: candidate.timeoutMs,
           });
@@ -412,7 +404,7 @@ export async function analyzeFoodText(
             apiKey,
             model: candidate.model,
             messages: [
-              { role: 'system', content: FOOD_JSON_SYSTEM_PROMPT },
+              { role: 'system', content: FOOD_TEXT_MASTER_PROMPT },
               { role: 'user', content: userPrompt },
             ],
             timeoutMs: candidate.timeoutMs,
@@ -469,7 +461,7 @@ export async function analyzeFoodImage(
           rawText = await callGemini({
             apiKey,
             model: candidate.model,
-            systemPrompt: FOOD_JSON_SYSTEM_PROMPT,
+            systemPrompt: FOOD_VISION_MASTER_PROMPT,
             parts: [
               { text: promptText },
               { inlineData: { mimeType, data: base64Data } },
@@ -482,7 +474,7 @@ export async function analyzeFoodImage(
             apiKey,
             model: candidate.model,
             messages: [
-              { role: 'system', content: FOOD_JSON_SYSTEM_PROMPT },
+              { role: 'system', content: FOOD_VISION_MASTER_PROMPT },
               {
                 role: 'user',
                 content: [
@@ -534,58 +526,7 @@ export async function askFitnessCoach(
     );
   }
 
-  const remainingKcal = context.plan.adjustedCalorieTarget - context.totals.calories;
-  const remainingProtein = Math.max(
-    0,
-    Math.round(context.plan.proteinGrams - context.totals.protein)
-  );
-  const mealSummary =
-    context.meals.length > 0
-      ? context.meals
-          .map(
-            (m) =>
-              `- ${m.meal_type}: ${m.name} (${m.quantity}) — ${m.calories} kcal, ${m.protein}g P, ${m.carbs}g C, ${m.fat}g F, Fiber ${m.fiber}g, VitA ${m.vitamin_a}%, VitC ${m.vitamin_c}%, VitD ${m.vitamin_d}%, B12 ${m.vitamin_b12}%, Iron ${m.iron}%, Calcium ${m.calcium}%`
-          )
-          .join('\n')
-      : 'No meals logged yet today.';
-
-  const weeklyText = context.weeklySummary
-    .map((d) => `${d.date}: ${d.calories} kcal, ${d.protein}g P, ${d.steps} steps`)
-    .join(' | ');
-
-  const weightText =
-    context.recentWeights.length > 0
-      ? context.recentWeights
-          .slice(0, 5)
-          .map((w) => `${w.date}: ${w.weight_kg}kg`)
-          .join(', ')
-      : `${context.profile.weight_kg}kg`;
-
-  const alertText =
-    context.alerts.length > 0
-      ? context.alerts.map((a) => `- ${a.message}`).join('\n')
-      : 'No major nutrient alerts yet.';
-
-  const systemPrompt = `You are ${context.profile.name}'s personal Agentic Fitness & Nutrition Coach.
-CRITICAL RULE: ${context.profile.name} is a STRICT PURE VEGETARIAN (Punjabi / Indian / hostel mess diet). NEVER recommend eggs, chicken, fish, or meat. Always suggest realistic vegetarian Indian & hostel-mess-friendly foods (paneer, soya chunks/chaap, dal, rajma, chole, curd/dahi, milk, sprouts, roasted chana, oats, whey/plant protein, palak, fruits).
-
-LIVE USER DATA (${context.date}):
-- Name: ${context.profile.name} | Age: ${context.profile.age} | Height: ${context.profile.height_cm} cm | Weight: ${context.profile.weight_kg} kg -> Target: ${context.profile.target_weight_kg} kg (${context.plan.goalMode}, ${context.profile.target_weeks} wks)
-- Recent Weight Log: ${weightText}
-- Today's Calorie Target: ${context.plan.adjustedCalorieTarget} kcal (Base ${context.plan.baseCalorieTarget} + ${context.plan.stepBurnKcal} from ${context.steps} steps / ${context.profile.step_goal} goal)
-- Eaten Today: ${context.totals.calories} kcal | Remaining: ${remainingKcal} kcal
-- Macros: Protein ${context.totals.protein}g / ${context.plan.proteinGrams}g (need ${remainingProtein}g more), Carbs ${context.totals.carbs}g / ${context.plan.carbsGrams}g, Fat ${context.totals.fat}g / ${context.plan.fatGrams}g, Fiber ${context.totals.fiber}g / 30g
-- Vitamins & Minerals (%DV today): Vit A ${context.totals.vitamin_a}%, Vit C ${context.totals.vitamin_c}%, Vit D ${context.totals.vitamin_d}%, Vit B12 ${context.totals.vitamin_b12}%, Iron ${context.totals.iron}%, Calcium ${context.totals.calcium}%
-- Active Nutrient Alerts:
-${alertText}
-- Today's Meals:
-${mealSummary}
-- 7-Day History: ${weeklyText}
-${webContext ? `\nLIVE WEB SEARCH CONTEXT:\n${webContext}` : ''}
-
-Give concise, practical, encouraging advice tailored directly to these exact numbers.
-Format in clean plain text using simple bullet points (•) and line breaks — do NOT use raw markdown syntax like ### or **bold**.
-If the user asks for a vitamin, mineral, or micronutrient report, provide a clear structured breakdown of EVERY key nutrient (Vitamin B12, Vitamin D, Vitamin C, Vitamin A, Iron, Calcium, Fiber), highlight what is sufficient vs. low, and suggest exact pure-vegetarian Indian / Punjabi / hostel-mess foods to close each gap.`;
+  const systemPrompt = buildFitnessCoachMasterPrompt(context, webContext);
 
   const historySlice = recentHistory.slice(-8).map((m) => ({
     role: m.role,
@@ -638,39 +579,70 @@ export async function testProviderConnection(
   apiKey: string
 ): Promise<string> {
   const trimmed = apiKey.trim();
-  if (!trimmed) throw new Error('Enter an API key first');
-
-  if (providerId === 'serper') {
-    const snippet = await searchSerper('chapati calories nutrition', trimmed);
-    if (!snippet) throw new Error('Serper returned no results — check key');
-    return 'Serper Web Search connected!';
+  if (!trimmed) {
+    recordProviderDiagnostic(providerId, 'error', 'No API key entered');
+    throw new Error('Enter an API key first');
   }
 
-  if (providerId === 'groq') {
+  const start = Date.now();
+  try {
+    if (providerId === 'serper') {
+      const snippet = await searchSerper('chapati calories nutrition', trimmed);
+      if (!snippet) throw new Error('Serper returned no results — check key');
+      const ms = Date.now() - start;
+      const msg = `Verified ✓ • Serper Web Search (${ms}ms)`;
+      recordProviderDiagnostic('serper', 'ok', msg);
+      return msg;
+    }
+
+    if (providerId === 'groq') {
+      await callOpenAICompatible({
+        provider: 'groq',
+        apiKey: trimmed,
+        model: 'llama-3.3-70b-versatile',
+        messages: [{ role: 'user', content: 'Reply with OK' }],
+        timeoutMs: 10000,
+      });
+      const ms = Date.now() - start;
+      const msg = `Verified ✓ • Groq Llama 3.3 70B (${ms}ms)`;
+      recordProviderDiagnostic('groq', 'ok', msg, 'llama-3.3-70b-versatile');
+      return msg;
+    }
+    if (providerId === 'gemini') {
+      await callGemini({
+        apiKey: trimmed,
+        model: 'gemini-2.5-flash',
+        parts: [{ text: 'Reply with OK' }],
+        timeoutMs: 12000,
+      });
+      const ms = Date.now() - start;
+      const msg = `Verified ✓ • Gemini 2.5 Flash (${ms}ms)`;
+      recordProviderDiagnostic('gemini', 'ok', msg, 'gemini-2.5-flash');
+      return msg;
+    }
     await callOpenAICompatible({
-      provider: 'groq',
+      provider: 'openrouter',
       apiKey: trimmed,
-      model: 'llama-3.3-70b-versatile',
+      model: 'meta-llama/llama-3.3-70b-instruct:free',
       messages: [{ role: 'user', content: 'Reply with OK' }],
-      timeoutMs: 10000,
+      timeoutMs: 14000,
     });
-    return 'Groq multi-model cascade connected!';
+    const ms = Date.now() - start;
+    const msg = `Verified ✓ • OpenRouter Llama 3.3 (${ms}ms)`;
+    recordProviderDiagnostic(
+      'openrouter',
+      'ok',
+      msg,
+      'meta-llama/llama-3.3-70b-instruct:free'
+    );
+    return msg;
+  } catch (err: any) {
+    const errMsg = String(err?.message || 'Verification failed');
+    recordProviderDiagnostic(
+      providerId,
+      errMsg.includes('429') ? 'warn' : 'error',
+      `Failed ✕ • ${errMsg}`
+    );
+    throw err;
   }
-  if (providerId === 'gemini') {
-    await callGemini({
-      apiKey: trimmed,
-      model: 'gemini-2.5-flash',
-      parts: [{ text: 'Reply with OK' }],
-      timeoutMs: 12000,
-    });
-    return 'Google Gemini connected!';
-  }
-  await callOpenAICompatible({
-    provider: 'openrouter',
-    apiKey: trimmed,
-    model: 'meta-llama/llama-3.3-70b-instruct:free',
-    messages: [{ role: 'user', content: 'Reply with OK' }],
-    timeoutMs: 14000,
-  });
-  return 'OpenRouter connected!';
 }

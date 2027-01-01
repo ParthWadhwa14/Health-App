@@ -38,6 +38,7 @@ export const SettingsScreen: React.FC = () => {
   const [serperKey, setSerperKey] = useState('');
   const [priority, setPriority] = useState<AIProviderId[]>(DEFAULT_PRIORITY);
   const [testing, setTesting] = useState<AIProviderId | 'serper' | null>(null);
+  const [verifyingAll, setVerifyingAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const [diagnostics, setDiagnostics] = useState<
     Record<DiagnosticKey, ProviderDiagnostic>
@@ -111,13 +112,42 @@ export const SettingsScreen: React.FC = () => {
       const key = id === 'serper' ? serperKey : getKey(id);
       const msg = await testProviderConnection(id, key);
       refreshDiagnostics();
-      Alert.alert('Success', msg);
+      Alert.alert('API Key Verified', msg);
     } catch (err: any) {
       refreshDiagnostics();
-      Alert.alert('Connection Failed', err?.message || 'Check your API key.');
+      Alert.alert('Verification Failed', err?.message || 'Check your API key.');
     } finally {
       setTesting(null);
     }
+  };
+
+  const handleVerifyAll = async () => {
+    setVerifyingAll(true);
+    const targets: (AIProviderId | 'serper')[] = [
+      'groq',
+      'gemini',
+      'openrouter',
+      'serper',
+    ];
+    let okCount = 0;
+    let totalChecked = 0;
+    for (const id of targets) {
+      const key = id === 'serper' ? serperKey : getKey(id);
+      if (!key.trim()) continue;
+      totalChecked++;
+      try {
+        await testProviderConnection(id, key);
+        okCount++;
+      } catch {
+        // recorded in diagnostics
+      }
+      refreshDiagnostics();
+    }
+    setVerifyingAll(false);
+    Alert.alert(
+      'Verification Complete',
+      `${okCount} of ${totalChecked} configured API keys verified live. Check each provider badge below for exact details.`
+    );
   };
 
   return (
@@ -149,9 +179,24 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.infoBanner}>
           <Ionicons name="shield-checkmark" size={20} color={colors.teal} />
           <Text style={styles.infoText}>
-            Agentic Multi-Model Waterfall: Silently cascades across Groq (Llama 3.3, Llama 4 Scout/Maverick, 8B), Gemini (2.5 & 2.0 Flash), OpenRouter free models, and your offline pure-veg dictionary. Bad/timeout responses are never shown.
+            Agentic Multi-Model Waterfall: Silently cascades across Groq, Gemini, OpenRouter, and your offline pure-veg dictionary. Tap "Verify All Keys" to confirm live connectivity anytime.
           </Text>
         </View>
+
+        <TouchableOpacity
+          style={styles.verifyAllBtn}
+          onPress={handleVerifyAll}
+          disabled={verifyingAll || testing !== null}
+        >
+          {verifyingAll ? (
+            <ActivityIndicator size="small" color={colors.ink} />
+          ) : (
+            <Ionicons name="checkmark-done-circle" size={18} color={colors.ink} />
+          )}
+          <Text style={styles.verifyAllText}>
+            {verifyingAll ? 'Verifying All API Keys...' : 'Verify All API Keys Now'}
+          </Text>
+        </TouchableOpacity>
 
         {/* Multi-Model LLM Providers */}
         {priority.map((id, idx) => {
@@ -363,6 +408,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   saveBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  verifyAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.lime,
+    borderRadius: radius.full,
+    paddingVertical: 12,
+  },
+  verifyAllText: { color: colors.ink, fontWeight: '800', fontSize: 14 },
   statusBar: {
     flexDirection: 'row',
     alignItems: 'center',
