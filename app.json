@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Health App",
+    "slug": "health-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.personal.healthapp",
+      "infoPlist": {
+        "NSMotionUsageDescription": "Used to count your daily steps automatically.",
+        "NSCameraUsageDescription": "Used to take photos of meals for calorie estimation.",
+        "NSPhotoLibraryUsageDescription": "Used to pick meal photos for calorie estimation."
+      }
+    },
+    "android": {
+      "package": "com.personal.healthapp",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0F17",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACTIVITY_RECOGNITION",
+        "CAMERA"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Health App to access photos to log meal calories.",
+          "cameraPermission": "Allow Health App to use the camera to scan meals."
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
