@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import {
   AIConfig,
   AIProviderId,
@@ -89,18 +90,53 @@ function getOrderedCandidates(
   });
 }
 
+function xhrRequest(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number
+): Promise<{ ok: boolean; status: number; text: () => Promise<string>; json: () => Promise<any> }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open((options.method || 'GET').toUpperCase(), url, true);
+    xhr.timeout = timeoutMs;
+    const headers = (options.headers || {}) as Record<string, string>;
+    for (const [k, v] of Object.entries(headers)) {
+      xhr.setRequestHeader(k, v);
+    }
+    xhr.onload = () => {
+      const raw = xhr.responseText || '';
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        text: async () => raw,
+        json: async () => JSON.parse(raw),
+      });
+    };
+    xhr.onerror = () =>
+      reject(new Error('Network error — check internet connection'));
+    xhr.ontimeout = () =>
+      reject(new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s`));
+    xhr.send((options.body as any) ?? null);
+  });
+}
+
 async function fetchWithTimeout(
   url: string,
   options: RequestInit,
   timeoutMs: number
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+): Promise<{ ok: boolean; status: number; text: () => Promise<string>; json: () => Promise<any> }> {
+  const effectiveTimeout = Math.max(timeoutMs, 20000);
+  // On Android/iOS, use battle-tested XMLHttpRequest (OkHttp) to avoid Expo SDK 58 expo/fetch AbortController cancel bug
+  if (Platform.OS !== 'web') {
+    return xhrRequest(url, options, effectiveTimeout);
   }
+  const timeoutPromise = new Promise<never>((_, reject) =>
+    setTimeout(
+      () => reject(new Error(`Timed out after ${Math.round(effectiveTimeout / 1000)}s`)),
+      effectiveTimeout
+    )
+  );
+  return Promise.race([fetch(url, options), timeoutPromise]);
 }
 
 // --- Serper.dev Web Search Tool (Agentic Grounding) ---
