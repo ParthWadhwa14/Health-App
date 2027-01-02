@@ -20,7 +20,7 @@ export const PROVIDER_META: Record<
 > = {
   groq: {
     label: 'Groq',
-    subtitle: 'Ultra-fast multi-model cascade (Llama 3.3, Llama 4 Scout/Maverick, 8B)',
+    subtitle: 'Ultra-fast cascade (GPT-OSS 120B, Qwen 3.8 27B, GPT-OSS 20B)',
     signupUrl: 'console.groq.com/keys',
   },
   gemini: {
@@ -42,23 +42,21 @@ interface ModelCandidate {
   timeoutMs: number;
 }
 
-// Interleaved best-to-fallback model waterfall (updated with live 2027 free models + openrouter/free auto-router)
+// Interleaved best-to-fallback model waterfall (live 2027 Groq + Gemini + OpenRouter models)
 const TEXT_MODEL_WATERFALL: ModelCandidate[] = [
-  { provider: 'groq', model: 'llama-3.3-70b-versatile', label: 'Groq Llama 3.3 70B', timeoutMs: 12000 },
+  { provider: 'groq', model: 'openai/gpt-oss-120b', label: 'Groq GPT-OSS 120B', timeoutMs: 12000 },
   { provider: 'gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', timeoutMs: 15000 },
+  { provider: 'groq', model: 'qwen/qwen3.8-27b', label: 'Groq Qwen 3.8 27B', timeoutMs: 12000 },
   { provider: 'openrouter', model: 'openrouter/free', label: 'OpenRouter Free Auto', timeoutMs: 16000 },
-  { provider: 'groq', model: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Groq Llama 4 Scout', timeoutMs: 12000 },
+  { provider: 'groq', model: 'openai/gpt-oss-20b', label: 'Groq GPT-OSS 20B', timeoutMs: 10000 },
   { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', label: 'OpenRouter Gemma 4 31B', timeoutMs: 16000 },
   { provider: 'gemini', model: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash', timeoutMs: 14000 },
-  { provider: 'groq', model: 'llama-3.1-8b-instant', label: 'Groq Llama 3.1 8B', timeoutMs: 10000 },
   { provider: 'openrouter', model: 'google/gemma-4-26b-a4b-it:free', label: 'OpenRouter Gemma 4 26B', timeoutMs: 16000 },
 ];
 
 const VISION_MODEL_WATERFALL: ModelCandidate[] = [
   { provider: 'gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Vision', timeoutMs: 22000 },
   { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', label: 'OpenRouter Nemotron VL', timeoutMs: 22000 },
-  { provider: 'groq', model: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Groq Llama 4 Scout Vision', timeoutMs: 18000 },
-  { provider: 'groq', model: 'meta-llama/llama-4-maverick-17b-128e-instruct', label: 'Groq Llama 4 Maverick Vision', timeoutMs: 18000 },
   { provider: 'gemini', model: 'gemini-2.0-flash', label: 'Gemini 2.0 Vision', timeoutMs: 18000 },
   { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', label: 'OpenRouter Gemma 4 Vision', timeoutMs: 20000 },
 ];
