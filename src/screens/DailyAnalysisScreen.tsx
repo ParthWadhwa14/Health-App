@@ -25,10 +25,13 @@ export const DailyAnalysisScreen: React.FC = () => {
     alerts,
     stepRecord,
     pedometerAvailable,
+    healthConnectConnected,
+    stepSyncStatus,
     meals,
     weeklyData,
     today,
     addManualSteps,
+    syncGoogleFitSteps,
   } = useHealth();
   const [customSteps, setCustomSteps] = useState('');
 
@@ -71,25 +74,35 @@ export const DailyAnalysisScreen: React.FC = () => {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
       >
-        <View>
-          <Text style={styles.headerTitle}>Activity & Steps</Text>
-          <View style={styles.statusRow}>
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor: pedometerAvailable
-                    ? colors.teal
-                    : colors.amber,
-                },
-              ]}
-            />
-            <Text style={styles.statusText}>
-              {pedometerAvailable
-                ? 'Phone pedometer auto-counting steps'
-                : 'Manual step adjust enabled (auto-counts on Android APK)'}
-            </Text>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={styles.headerTitle}>Activity & Steps</Text>
+            <View style={styles.statusRow}>
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor:
+                      healthConnectConnected || pedometerAvailable
+                        ? colors.teal
+                        : colors.amber,
+                  },
+                ]}
+              />
+              <Text style={styles.statusText} numberOfLines={2}>
+                {stepSyncStatus}
+              </Text>
+            </View>
           </View>
+          <TouchableOpacity
+            style={styles.syncFitBtn}
+            onPress={() => syncGoogleFitSteps(true)}
+          >
+            <Ionicons name="sync" size={14} color={colors.ink} />
+            <Text style={styles.syncFitText}>
+              {healthConnectConnected ? 'Refresh Fit' : 'Sync Google Fit'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* CONCENTRIC ACTIVITY RINGS */}
@@ -362,6 +375,21 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: spacing.md, paddingBottom: 36, gap: 16 },
   headerTitle: { color: colors.text, fontSize: 24, fontWeight: '800' },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  syncFitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.lime,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+  },
+  syncFitText: { color: colors.ink, fontSize: 11, fontWeight: '800' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { color: colors.textSecondary, fontSize: 12 },

@@ -85,6 +85,7 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
   const [draftItems, setDraftItems] = useState<ParsedFoodDraft[]>([]);
   const [draftSource, setDraftSource] = useState<LogSource>('text');
   const [draftProvider, setDraftProvider] = useState<string>('');
+  const [draftReasoning, setDraftReasoning] = useState<string>('');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   // Post-add edit modal for already logged meals
@@ -128,7 +129,8 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
   const handleOpenSelectConfirm = (food: FoodItem) => {
     setDraftItems([foodItemToDraft(food, 1)]);
     setDraftSource('select');
-    setDraftProvider('Pure-Veg Offline Dictionary');
+    setDraftProvider('ICMR-NIN Pure-Veg Dictionary');
+    setDraftReasoning('');
     setShowConfirmModal(true);
   };
 
@@ -203,6 +205,7 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
       setDraftItems(res.items);
       setDraftSource('text');
       setDraftProvider(label);
+      setDraftReasoning(res.reasoning || '');
       setShowConfirmModal(true);
     } catch (err: any) {
       Alert.alert('Could Not Parse Meal', err?.message || 'Try the Food List.', [
@@ -233,12 +236,12 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
       const result = useCamera
         ? await ImagePicker.launchCameraAsync({
             mediaTypes: ['images'],
-            quality: 0.55,
+            quality: 0.78,
             base64: true,
           })
         : await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'],
-            quality: 0.55,
+            quality: 0.78,
             base64: true,
           });
 
@@ -264,6 +267,7 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
       setDraftItems(res.items);
       setDraftSource('image');
       setDraftProvider(res.providerLabel);
+      setDraftReasoning(res.reasoning || '');
       setShowConfirmModal(true);
     } catch {
       // Smooth fallback: directly offer Type Meal in Natural Language!
@@ -797,6 +801,12 @@ export const CalorieCountScreen: React.FC<{ route?: any; navigation: any }> = ({
             <Text style={styles.modalSub}>
               via {draftProvider} • Change servings (e.g. 1 → 3 → 7) or edit macros
             </Text>
+            {!!draftReasoning && (
+              <View style={styles.reasoningBox}>
+                <Ionicons name="sparkles" size={14} color={colors.teal} />
+                <Text style={styles.reasoningText}>{draftReasoning}</Text>
+              </View>
+            )}
             <ScrollView style={{ maxHeight: 370, marginVertical: 12 }}>
               {draftItems.map((item, idx) => (
                 <View key={idx} style={styles.draftBox}>
@@ -1324,6 +1334,22 @@ const styles = StyleSheet.create({
   },
   modalTitle: { color: colors.text, fontSize: 19, fontWeight: '800' },
   modalSub: { color: colors.textSecondary, fontSize: 12, marginTop: 3 },
+  reasoningBox: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'flex-start',
+    backgroundColor: colors.tealSoft,
+    borderRadius: radius.sm,
+    padding: 10,
+    marginTop: 8,
+  },
+  reasoningText: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
   draftBox: {
     backgroundColor: colors.surfaceSoft,
     borderRadius: radius.md,

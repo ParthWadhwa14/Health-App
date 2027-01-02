@@ -7,8 +7,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { Pedometer } from 'expo-sensors';
+import { syncStepsFromHealthConnect } from '../services/healthConnectSteps';
 import {
   addMealLogs,
   adjustManualSteps,
@@ -60,12 +61,15 @@ interface HealthContextValue {
   plan: DailyNutritionPlan | null;
   stepRecord: DailyStepRecord;
   pedometerAvailable: boolean;
+  healthConnectConnected: boolean;
+  stepSyncStatus: string;
   meals: MealLog[];
   totals: NutritionTotals;
   alerts: NutrientAlert[];
   weeklyData: WeeklyDayPoint[];
   bodyLogs: BodyLogRecord[];
   refreshAll: () => Promise<void>;
+  syncGoogleFitSteps: (requestPermission?: boolean) => Promise<void>;
   saveProfile: (next: Omit<UserProfile, 'id'>) => Promise<void>;
   logMeals: (
     items: {
@@ -130,6 +134,12 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({
     updated_at: new Date().toISOString(),
   });
   const [pedometerAvailable, setPedometerAvailable] = useState(false);
+  const [healthConnectConnected, setHealthConnectConnected] = useState(false);
+  const [stepSyncStatus, setStepSyncStatus] = useState(
+    Platform.OS === 'android'
+      ? 'Tap Sync Google Fit for 24/7 background steps'
+      : 'Preview mode — auto-syncs with Google Fit on Android APK'
+  );
   const [weeklyData, setWeeklyData] = useState<WeeklyDayPoint[]>([]);
   const sensorBaseRef = useRef<number>(0);
 
@@ -166,9 +176,43 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({
     setLoading(false);
   }, []);
 
+  const syncGoogleFitSteps = useCallback(
+    async (requestPermission = false) => {
+      if (Platform.OS !== 'android') return;
+      const res = await syncStepsFromHealthConnect(requestPermission);
+      setHealthConnectConnected(res.connected);
+      setStepSyncStatus(res.statusMessage);
+      if (res.connected) {
+        const entries = Object.entries(res.dailyMap);
+        for (const [dateStr, stepsCount] of entries) {
+          if (stepsCount > 0) {
+            await saveSensorSteps(dateStr, stepsCount);
+          }
+        }
+        await refreshAll();
+      }
+    },
+    [refreshAll]
+  );
+
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    refreshAll().then(() => {
+      if (Platform.OS === 'android') {
+        syncGoogleFitSteps(false);
+      }
+    });
+  }, [refreshAll, syncGoogleFitSteps]);
+
+  // Re-sync 24/7 Google Fit / Health Connect steps every time app returns to foreground!
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncGoogleFitSteps(false);
+      }
+    });
+    return () => sub.remove();
+  }, [syncGoogleFitSteps]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -349,12 +393,15 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({
     plan,
     stepRecord,
     pedometerAvailable,
+    healthConnectConnected,
+    stepSyncStatus,
     meals,
     totals,
     alerts,
     weeklyData,
     bodyLogs,
     refreshAll,
+    syncGoogleFitSteps,
     saveProfile,
     logMeals,
     editMeal,

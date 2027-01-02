@@ -136,11 +136,14 @@ async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
     );
   }
 
-  // Refresh built-in pure-veg food library if outdated (< 100 built-in items)
+  // Refresh built-in pure-veg food library to ICMR-NIN calibrated v3 values (preserves custom foods & meals)
+  const verRow = await db.getFirstAsync<{ user_version: number }>(
+    'PRAGMA user_version'
+  );
   const builtInCount = await db.getFirstAsync<{ count: number }>(
     'SELECT COUNT(*) as count FROM food_library WHERE is_custom = 0'
   );
-  if (!builtInCount || builtInCount.count < 100) {
+  if (!verRow || verRow.user_version < 3 || !builtInCount || builtInCount.count < 100) {
     await db.runAsync('DELETE FROM food_library WHERE is_custom = 0');
     for (const food of SEED_FOODS) {
       await db.runAsync(
@@ -164,6 +167,7 @@ async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
         ]
       );
     }
+    await db.execAsync('PRAGMA user_version = 3');
   }
 
   return db;

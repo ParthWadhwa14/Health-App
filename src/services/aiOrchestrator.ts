@@ -30,7 +30,7 @@ export const PROVIDER_META: Record<
   },
   openrouter: {
     label: 'OpenRouter',
-    subtitle: 'Backup free model pool (Llama 3.3, Gemma 3, Mistral Small)',
+    subtitle: 'Auto-routed free model pool (openrouter/free, Gemma 4, Nemotron VL)',
     signupUrl: 'openrouter.ai/keys',
   },
 };
@@ -42,28 +42,28 @@ interface ModelCandidate {
   timeoutMs: number;
 }
 
-// Interleaved best-to-fallback model waterfall (Groq <-> Gemini <-> OpenRouter)
+// Interleaved best-to-fallback model waterfall (updated with live 2027 free models + openrouter/free auto-router)
 const TEXT_MODEL_WATERFALL: ModelCandidate[] = [
   { provider: 'groq', model: 'llama-3.3-70b-versatile', label: 'Groq Llama 3.3 70B', timeoutMs: 12000 },
-  { provider: 'gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', timeoutMs: 14000 },
+  { provider: 'gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', timeoutMs: 15000 },
+  { provider: 'openrouter', model: 'openrouter/free', label: 'OpenRouter Free Auto', timeoutMs: 16000 },
   { provider: 'groq', model: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Groq Llama 4 Scout', timeoutMs: 12000 },
+  { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', label: 'OpenRouter Gemma 4 31B', timeoutMs: 16000 },
   { provider: 'gemini', model: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash', timeoutMs: 14000 },
   { provider: 'groq', model: 'llama-3.1-8b-instant', label: 'Groq Llama 3.1 8B', timeoutMs: 10000 },
-  { provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free', label: 'OpenRouter Llama 3.3', timeoutMs: 16000 },
-  { provider: 'openrouter', model: 'google/gemma-3-27b-it:free', label: 'OpenRouter Gemma 3', timeoutMs: 16000 },
-  { provider: 'openrouter', model: 'mistralai/mistral-small-3.1-24b-instruct:free', label: 'OpenRouter Mistral', timeoutMs: 16000 },
+  { provider: 'openrouter', model: 'google/gemma-4-26b-a4b-it:free', label: 'OpenRouter Gemma 4 26B', timeoutMs: 16000 },
 ];
 
 const VISION_MODEL_WATERFALL: ModelCandidate[] = [
-  { provider: 'gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Vision', timeoutMs: 18000 },
-  { provider: 'groq', model: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Groq Llama 4 Scout Vision', timeoutMs: 15000 },
-  { provider: 'groq', model: 'meta-llama/llama-4-maverick-17b-128e-instruct', label: 'Groq Llama 4 Maverick Vision', timeoutMs: 15000 },
-  { provider: 'gemini', model: 'gemini-2.0-flash', label: 'Gemini 2.0 Vision', timeoutMs: 16000 },
-  { provider: 'openrouter', model: 'google/gemma-3-27b-it:free', label: 'OpenRouter Gemma 3 Vision', timeoutMs: 18000 },
-  { provider: 'openrouter', model: 'meta-llama/llama-3.2-11b-vision-instruct:free', label: 'OpenRouter Llama 3.2 Vision', timeoutMs: 18000 },
+  { provider: 'gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Vision', timeoutMs: 22000 },
+  { provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', label: 'OpenRouter Nemotron VL', timeoutMs: 22000 },
+  { provider: 'groq', model: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Groq Llama 4 Scout Vision', timeoutMs: 18000 },
+  { provider: 'groq', model: 'meta-llama/llama-4-maverick-17b-128e-instruct', label: 'Groq Llama 4 Maverick Vision', timeoutMs: 18000 },
+  { provider: 'gemini', model: 'gemini-2.0-flash', label: 'Gemini 2.0 Vision', timeoutMs: 18000 },
+  { provider: 'openrouter', model: 'google/gemma-4-31b-it:free', label: 'OpenRouter Gemma 4 Vision', timeoutMs: 20000 },
 ];
 
-// Track temporary per-model cooldowns (60s on 429 or repeated error)
+// Track temporary per-model cooldowns (60s on 429)
 const modelCooldownUntil: Record<string, number> = {};
 
 function getKeyForProvider(config: AIConfig, id: AIProviderId): string {
@@ -81,18 +81,14 @@ function getOrderedCandidates(
     (c) => getKeyForProvider(config, c.provider).length > 0
   );
 
-  // Respect user's #1 preferred provider first while keeping interleaved fallbacks
   const topProvider = config.priority[0];
-  const boosted = [...available].sort((a, b) => {
+  return [...available].sort((a, b) => {
     const aCooling = (modelCooldownUntil[`${a.provider}:${a.model}`] ?? 0) > now ? 1 : 0;
     const bCooling = (modelCooldownUntil[`${b.provider}:${b.model}`] ?? 0) > now ? 1 : 0;
     if (aCooling !== bCooling) return aCooling - bCooling;
-    // Keep natural waterfall order, only float the very first model of user's #1 provider if not already first
     if (a.provider === topProvider && b.provider !== topProvider) return -0.5;
     return 0;
   });
-
-  return boosted;
 }
 
 async function fetchWithTimeout(
@@ -151,7 +147,14 @@ export async function searchSerper(
   }
 }
 
-function parseAndValidateFoodJson(raw: string): ParsedFoodDraft[] {
+/**
+ * Atwater Energy Balance & Sanity Guard:
+ * Ensures calories match 4*P + 4*C + 9*F and catches LLM hallucinations.
+ */
+function parseAndValidateFoodJson(raw: string): {
+  items: ParsedFoodDraft[];
+  reasoning: string;
+} {
   const cleaned = raw
     .replace(/```json/gi, '')
     .replace(/```/g, '')
@@ -165,6 +168,7 @@ function parseAndValidateFoodJson(raw: string): ParsedFoodDraft[] {
       : cleaned;
 
   const parsed = JSON.parse(jsonSlice);
+  const reasoning = typeof parsed?.reasoning === 'string' ? parsed.reasoning.trim() : '';
   const arr = Array.isArray(parsed) ? parsed : parsed?.items;
   if (!Array.isArray(arr) || arr.length === 0) {
     throw new Error('Invalid or empty items array');
@@ -173,10 +177,16 @@ function parseAndValidateFoodJson(raw: string): ParsedFoodDraft[] {
   const drafts: ParsedFoodDraft[] = arr
     .map((item: any) => {
       const servings = Math.max(0.25, Number(item.servings) || 1);
-      const calories = Math.max(0, Math.round(Number(item.calories) || 0));
       const protein = Math.max(0, Number((Number(item.protein) || 0).toFixed(1)));
       const carbs = Math.max(0, Number((Number(item.carbs) || 0).toFixed(1)));
       const fat = Math.max(0, Number((Number(item.fat) || 0).toFixed(1)));
+
+      // Atwater sanity check: 4*P + 4*C + 9*F
+      const atwaterKcal = Math.round(protein * 4 + carbs * 4 + fat * 9);
+      let calories = Math.max(0, Math.round(Number(item.calories) || 0));
+      if (atwaterKcal > 15 && (calories === 0 || Math.abs(calories - atwaterKcal) / atwaterKcal > 0.25)) {
+        calories = atwaterKcal;
+      }
 
       return {
         name: String(item.name || '').trim(),
@@ -191,12 +201,12 @@ function parseAndValidateFoodJson(raw: string): ParsedFoodDraft[] {
         carbs,
         fat,
         fiber: Math.max(0, Number((Number(item.fiber) || 0).toFixed(1))),
-        vitamin_a: Math.max(0, Math.round(Number(item.vitamin_a) || 0)),
-        vitamin_c: Math.max(0, Math.round(Number(item.vitamin_c) || 0)),
-        vitamin_d: Math.max(0, Math.round(Number(item.vitamin_d) || 0)),
-        vitamin_b12: Math.max(0, Math.round(Number(item.vitamin_b12) || 0)),
-        iron: Math.max(0, Math.round(Number(item.iron) || 0)),
-        calcium: Math.max(0, Math.round(Number(item.calcium) || 0)),
+        vitamin_a: Math.min(200, Math.max(0, Math.round(Number(item.vitamin_a) || 0))),
+        vitamin_c: Math.min(300, Math.max(0, Math.round(Number(item.vitamin_c) || 0))),
+        vitamin_d: Math.min(200, Math.max(0, Math.round(Number(item.vitamin_d) || 0))),
+        vitamin_b12: Math.min(200, Math.max(0, Math.round(Number(item.vitamin_b12) || 0))),
+        iron: Math.min(200, Math.max(0, Math.round(Number(item.iron) || 0))),
+        calcium: Math.min(200, Math.max(0, Math.round(Number(item.calcium) || 0))),
       };
     })
     .filter((d) => d.name.length > 0 && d.calories > 0);
@@ -204,7 +214,7 @@ function parseAndValidateFoodJson(raw: string): ParsedFoodDraft[] {
   if (drafts.length === 0) {
     throw new Error('Model returned zero valid food items');
   }
-  return drafts;
+  return { items: drafts, reasoning };
 }
 
 // --- Low-level provider calls ---
@@ -226,8 +236,8 @@ async function callOpenAICompatible(params: {
     Authorization: `Bearer ${params.apiKey}`,
   };
   if (params.provider === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://personal-health-app.local';
-    headers['X-Title'] = 'Personal Health App';
+    headers['HTTP-Referer'] = 'https://parthwadhwa14.github.io/Health-App/';
+    headers['X-Title'] = 'Health App';
   }
 
   const res = await fetchWithTimeout(
@@ -249,7 +259,8 @@ async function callOpenAICompatible(params: {
     throw new Error('429 rate limited');
   }
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+    const errBody = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 90)}` : ''}`);
   }
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content;
@@ -296,7 +307,8 @@ async function callGemini(params: {
     throw new Error('429 rate limited');
   }
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+    const errBody = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 90)}` : ''}`);
   }
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts
@@ -348,7 +360,6 @@ async function runModelWaterfall<T>(
         `${candidate.label}: ${msg}`,
         candidate.model
       );
-      // Silently cascade to the next model in the waterfall
       continue;
     }
   }
@@ -363,27 +374,39 @@ export async function analyzeFoodText(
   localCatalog: FoodItem[] = []
 ): Promise<{
   items: ParsedFoodDraft[];
+  reasoning: string;
   providerLabel: string;
   usedFallback: boolean;
   usedWebSearch: boolean;
 }> {
   const config = await loadAIConfig();
 
-  // Step 1: Check if Serper web search should enrich unfamiliar / branded items
+  // Stage 1: Check local catalog + Serper web search for unfamiliar/packaged items
   let webContext = '';
-  if (config.serperKey && localCatalog.length > 0) {
+  let localHint = '';
+  if (localCatalog.length > 0) {
     const localCheck = parseFoodTextLocally(description, localCatalog);
-    if (localCheck.unmatchedSegments.length > 0) {
+    if (localCheck.matched.length > 0) {
+      localHint = `ICMR-NIN local reference for matched items: ${localCheck.matched
+        .map((m) => `${m.name} (${m.quantity}) = ${m.calories} kcal, P ${m.protein}g, C ${m.carbs}g, F ${m.fat}g`)
+        .join('; ')}`;
+    }
+    if (config.serperKey && localCheck.unmatchedSegments.length > 0) {
       webContext = await searchSerper(
-        `${localCheck.unmatchedSegments.join(' ')} nutrition calories protein macros`,
+        `${localCheck.unmatchedSegments.join(' ')} nutrition calories protein per 100g`,
         config.serperKey
       );
     }
   }
 
-  const userPrompt = webContext
-    ? `Meal description: "${description}"\n\nLive web nutrition reference:\n${webContext}\n\nReturn structured JSON with calories, macros, fiber, and vitamin %DV.`
-    : `Meal description: "${description}"\nReturn structured JSON with calories, macros, fiber, and vitamin %DV.`;
+  const userPrompt = [
+    `Meal description: "${description}"`,
+    localHint,
+    webContext ? `Live web nutrition data:\n${webContext}` : '',
+    'Return strict JSON with reasoning + items array.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 
   try {
     const { result, label, usedFallback } = await runModelWaterfall(
@@ -415,17 +438,18 @@ export async function analyzeFoodText(
     );
 
     return {
-      items: result,
+      items: result.items,
+      reasoning: result.reasoning,
       providerLabel: usedFallback ? `${label} (auto-fallback)` : label,
       usedFallback,
       usedWebSearch: webContext.length > 0,
     };
   } catch {
-    // Graceful Offline Fallback: Smart Local Pure-Veg Indian Dictionary Parser!
     const localParsed = parseFoodTextLocally(description, localCatalog);
     if (localParsed.matched.length > 0) {
       return {
         items: localParsed.matched,
+        reasoning: 'Matched against your ICMR-NIN calibrated offline pure-veg dictionary.',
         providerLabel: 'Offline Smart Dictionary (fallback)',
         usedFallback: true,
         usedWebSearch: false,
@@ -433,7 +457,7 @@ export async function analyzeFoodText(
     }
 
     throw new Error(
-      'Could not match this meal with AI or offline dictionary. Add a free Groq/Gemini/OpenRouter key in Settings or pick from the Food List.'
+      'Could not match this meal with AI or offline dictionary. Verify your API keys in Settings or pick from the Veg List.'
     );
   }
 }
@@ -444,13 +468,14 @@ export async function analyzeFoodImage(
   note?: string
 ): Promise<{
   items: ParsedFoodDraft[];
+  reasoning: string;
   providerLabel: string;
   usedFallback: boolean;
 }> {
   const userNote = note?.trim()
-    ? `User note: "${note.trim()}". Factor this into oil/ghee/portions.`
-    : 'Assume standard home-cooked or hostel mess pure-vegetarian Indian portions.';
-  const promptText = `Identify every vegetarian food item visible in this photo and estimate calories, macros, fiber, and vitamin %DV. ${userNote}`;
+    ? `User note: "${note.trim()}". Use this to calibrate oil/ghee, count, and weight.`
+    : 'Assume realistic home-cooked or hostel-mess pure-vegetarian Indian portions.';
+  const promptText = `Analyze this meal or nutrition label photo step-by-step. Identify every vegetarian item, exact visible count/portion, calories, macros, fiber, and vitamin %DV. ${userNote}`;
 
   try {
     const { result, label, usedFallback } = await runModelWaterfall(
@@ -494,7 +519,8 @@ export async function analyzeFoodImage(
     );
 
     return {
-      items: result,
+      items: result.items,
+      reasoning: result.reasoning,
       providerLabel: usedFallback ? `${label} (auto-fallback)` : label,
       usedFallback,
     };
@@ -514,11 +540,12 @@ export async function askFitnessCoach(
 }> {
   const config = await loadAIConfig();
 
-  // Optional Serper web search grounding when user asks about specific foods/supplements/science
   let webContext = '';
   if (
     config.serperKey &&
-    /calorie|protein|vitamin|supplement|brand|recipe|best|how much|vs/i.test(question)
+    /calorie|protein|vitamin|supplement|brand|recipe|best|how much|vs|compare|b12|iron/i.test(
+      question
+    )
   ) {
     webContext = await searchSerper(
       `vegetarian Indian fitness nutrition ${question}`,
@@ -549,7 +576,7 @@ export async function askFitnessCoach(
           systemPrompt,
           parts: [{ text: combined }],
           timeoutMs: candidate.timeoutMs,
-          temperature: 0.5,
+          temperature: 0.4,
         });
       }
       return callOpenAICompatible({
@@ -562,7 +589,7 @@ export async function askFitnessCoach(
           { role: 'user', content: question },
         ],
         timeoutMs: candidate.timeoutMs,
-        temperature: 0.5,
+        temperature: 0.4,
       });
     }
   );
@@ -574,6 +601,9 @@ export async function askFitnessCoach(
   };
 }
 
+/**
+ * Reliable, future-proof API key verification (uses auth/models endpoints for Groq & OpenRouter so retired model slugs never cause false 404s!)
+ */
 export async function testProviderConnection(
   providerId: AIProviderId | 'serper',
   apiKey: string
@@ -596,45 +626,59 @@ export async function testProviderConnection(
     }
 
     if (providerId === 'groq') {
-      await callOpenAICompatible({
-        provider: 'groq',
-        apiKey: trimmed,
-        model: 'llama-3.3-70b-versatile',
-        messages: [{ role: 'user', content: 'Reply with OK' }],
-        timeoutMs: 10000,
-      });
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/models',
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${trimmed}` },
+        },
+        10000
+      );
+      if (res.status === 401) {
+        throw new Error('Invalid Groq API key (401)');
+      }
+      if (!res.ok) {
+        throw new Error(`Groq HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const count = Array.isArray(data?.data) ? data.data.length : 0;
       const ms = Date.now() - start;
-      const msg = `Verified ✓ • Groq Llama 3.3 70B (${ms}ms)`;
-      recordProviderDiagnostic('groq', 'ok', msg, 'llama-3.3-70b-versatile');
+      const msg = `Verified ✓ • Groq (${count} live models, ${ms}ms)`;
+      recordProviderDiagnostic('groq', 'ok', msg, 'models-api');
       return msg;
     }
-    if (providerId === 'gemini') {
-      await callGemini({
-        apiKey: trimmed,
-        model: 'gemini-2.5-flash',
-        parts: [{ text: 'Reply with OK' }],
-        timeoutMs: 12000,
-      });
+
+    if (providerId === 'openrouter') {
+      const res = await fetchWithTimeout(
+        'https://openrouter.ai/api/v1/auth/key',
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${trimmed}` },
+        },
+        10000
+      );
+      if (res.status === 401) {
+        throw new Error('Invalid OpenRouter API key (401)');
+      }
+      if (!res.ok) {
+        throw new Error(`OpenRouter HTTP ${res.status}`);
+      }
       const ms = Date.now() - start;
-      const msg = `Verified ✓ • Gemini 2.5 Flash (${ms}ms)`;
-      recordProviderDiagnostic('gemini', 'ok', msg, 'gemini-2.5-flash');
+      const msg = `Verified ✓ • OpenRouter Active (${ms}ms)`;
+      recordProviderDiagnostic('openrouter', 'ok', msg, 'openrouter/free');
       return msg;
     }
-    await callOpenAICompatible({
-      provider: 'openrouter',
+
+    // Gemini live ping
+    await callGemini({
       apiKey: trimmed,
-      model: 'meta-llama/llama-3.3-70b-instruct:free',
-      messages: [{ role: 'user', content: 'Reply with OK' }],
-      timeoutMs: 14000,
+      model: 'gemini-2.5-flash',
+      parts: [{ text: 'Reply with OK' }],
+      timeoutMs: 12000,
     });
     const ms = Date.now() - start;
-    const msg = `Verified ✓ • OpenRouter Llama 3.3 (${ms}ms)`;
-    recordProviderDiagnostic(
-      'openrouter',
-      'ok',
-      msg,
-      'meta-llama/llama-3.3-70b-instruct:free'
-    );
+    const msg = `Verified ✓ • Gemini 2.5 Flash (${ms}ms)`;
+    recordProviderDiagnostic('gemini', 'ok', msg, 'gemini-2.5-flash');
     return msg;
   } catch (err: any) {
     const errMsg = String(err?.message || 'Verification failed');

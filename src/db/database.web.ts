@@ -72,15 +72,35 @@ function readStore(): WebStore {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as WebStore;
-      if (parsed && parsed.version === 2) {
+      if (parsed && parsed.version === 3) {
         return parsed;
+      }
+      // Seamless v2 -> v3 upgrade: refresh built-in foods to ICMR-NIN calibrated values while preserving user profile, meals, steps & custom foods!
+      if (parsed && parsed.version === 2) {
+        const customFoods = (parsed.foods || []).filter((f) => f.is_custom === 1);
+        const refreshedBuiltIn: FoodItem[] = SEED_FOODS.map((f, idx) => ({
+          ...f,
+          id: idx + 1,
+          is_custom: 0,
+        }));
+        const upgraded: WebStore = {
+          ...parsed,
+          version: 3,
+          foods: [...refreshedBuiltIn, ...customFoods],
+          nextIds: {
+            ...parsed.nextIds,
+            food: Math.max(parsed.nextIds?.food || 1, refreshedBuiltIn.length + customFoods.length + 2),
+          },
+        };
+        writeStore(upgraded);
+        return upgraded;
       }
     }
   } catch {
     // ignore storage errors
   }
   if (!memoryFallback) {
-    memoryFallback = createInitialStore();
+    memoryFallback = { ...createInitialStore(), version: 3 };
     writeStore(memoryFallback);
   }
   return memoryFallback;

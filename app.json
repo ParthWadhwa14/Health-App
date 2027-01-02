@@ -25,13 +25,15 @@
       },
       "permissions": [
         "ACTIVITY_RECOGNITION",
-        "CAMERA"
+        "CAMERA",
+        "android.permission.health.READ_STEPS"
       ],
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
       "expo-sqlite",
       "expo-secure-store",
+      "react-native-health-connect",
       [
         "expo-image-picker",
         {
